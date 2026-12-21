@@ -53,6 +53,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #flap.next{background:linear-gradient(to right,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:-2px 0 14px rgba(0,0,0,.16),10px 0 30px rgba(0,0,0,.3)}
 #flap.prev{background:linear-gradient(to left,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:2px 0 14px rgba(0,0,0,.16),-10px 0 30px rgba(0,0,0,.3)}
 @media(hover:none){.nav{display:none}}
+body.fs .bar,body.fs .nav,body.fs #side,body.fs #pop,body.fs #scrim{display:none!important}
 .bar{position:absolute;left:0;right:0;z-index:20;display:flex;align-items:center;padding:0 14px;background:var(--chrome);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);transition:opacity .25s,transform .25s}
 #topbar{top:0;height:52px;border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 #bottombar{bottom:0;min-height:52px;border-top:1px solid var(--line);flex-direction:column;justify-content:center;gap:2px;padding:6px 24px calc(6px + env(safe-area-inset-bottom))}
@@ -771,7 +772,7 @@ function tapZone(x){
   if(popOpen()){closePop();return}
   if(sideOpen()){closeSide();return}
   const w=stage.clientWidth;
-  if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else document.body.classList.toggle('ui');
+  if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else if(!isFull())document.body.classList.toggle('ui');
 }
 stage.addEventListener('pointerdown',e=>{if(!e.target.closest('.nav'))pdown(e,null)});
 stage.addEventListener('pointermove',pmove);
@@ -821,6 +822,7 @@ document.addEventListener('keydown',onKey);
 /* 工具栏自动隐藏 */
 let uiT=0;
 function pokeUI(){
+  if(isFull())return;
   document.body.classList.add('ui');clearTimeout(uiT);
   uiT=setTimeout(()=>{if(!$('#reader').hidden&&!popOpen()&&!sideOpen()&&!$('#bottombar').matches(':hover')&&!$('#topbar').matches(':hover'))document.body.classList.remove('ui')},3000);
 }
@@ -866,10 +868,10 @@ $('#seek').addEventListener('change',e=>{
 /* 侧栏 / 弹层 */
 const sideOpen=()=>$('#side').classList.contains('open');
 const popOpen=()=>!$('#pop').hidden;
-function openSide(){closePop();$('#side').classList.add('open');$('#scrim').hidden=false;$('#tocBtn').classList.add('on');
+function openSide(){if(isFull())return;closePop();$('#side').classList.add('open');$('#scrim').hidden=false;$('#tocBtn').classList.add('on');
   const c=$('#toc .cur');if(c)c.scrollIntoView({block:'center'})}
 function closeSide(){$('#side').classList.remove('open');$('#scrim').hidden=true;$('#tocBtn').classList.remove('on')}
-function openPop(){closeSide();$('#pop').hidden=false;$('#aaBtn').classList.add('on');$('#scrim').hidden=false}
+function openPop(){if(isFull())return;closeSide();$('#pop').hidden=false;$('#aaBtn').classList.add('on');$('#scrim').hidden=false}
 function closePop(){$('#pop').hidden=true;$('#aaBtn').classList.remove('on');if(!sideOpen())$('#scrim').hidden=true}
 $('#tocBtn').onclick=()=>sideOpen()?closeSide():openSide();
 $('#aaBtn').onclick=()=>popOpen()?closePop():openPop();
@@ -890,6 +892,8 @@ $('#penBtn').onclick=()=>{
 syncPen();
 ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{
   $('#fsBtn').classList.toggle('on',!!isFull());
+  document.body.classList.toggle('fs',!!isFull());
+  if(isFull()){closeSide();closePop();document.body.classList.remove('ui')}else pokeUI();
   $('#fsBtn').innerHTML=isFull()?'<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   setTimeout(relayout,150);
 }));
