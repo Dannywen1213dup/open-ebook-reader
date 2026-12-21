@@ -553,7 +553,7 @@ function userCSS(m){
   return `
 html{overflow:hidden!important;background:transparent!important;width:${m.W}px!important;height:${m.H}px!important;margin:0!important;padding:0!important}
 body{margin:0!important;padding:0!important;border:0!important;width:${m.W}px!important;height:${m.H}px!important;max-width:none!important;min-width:0!important;position:static!important;
-  column-count:${m.n};column-gap:${m.g}px;column-fill:auto;
+  column-count:${m.n};column-width:${Math.floor((m.W-(m.n-1)*m.g)/m.n)}px;column-gap:${m.g}px;column-fill:auto;
   font-size:${S.size}px!important;line-height:${S.lh}!important;color:${t.fg}!important;background:transparent!important;
   ${f?`font-family:${f}!important;`:''}text-align:${S.justify?'justify':'start'};overflow-wrap:break-word;word-break:normal;-webkit-hyphens:auto;hyphens:auto;-webkit-text-size-adjust:none}
 body *{color:inherit!important;background-color:transparent!important;max-width:100%;box-sizing:border-box;${f?'font-family:inherit!important;':''}}
@@ -580,7 +580,8 @@ function layoutView(v){
   doc.getElementById('us').textContent=userCSS(m);
   cur.W=m.W;cur.H=m.H;cur.g=m.g;cur.step=m.W+m.g;
   void doc.documentElement.offsetWidth;
-  v.pages=Math.max(1,Math.ceil((doc.documentElement.scrollWidth+m.g-2)/cur.step));
+  const sw=Math.max(doc.documentElement.scrollWidth,doc.body.scrollWidth);
+  v.pages=Math.max(1,Math.ceil((sw+m.g-2)/cur.step));
 }
 function applyLayout(){layoutView(main);cur.pages=main.pages}
 const scrollView=(v,p)=>v.doc.documentElement.scrollTo({left:p*cur.step,top:0,behavior:'instant'});
