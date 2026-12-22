@@ -63,6 +63,8 @@ body[data-theme=night] #flap.next{background:linear-gradient(to right,#3a3a3d,#1
 body[data-theme=night] #flap.prev{background:linear-gradient(to left,#3a3a3d,#141416);box-shadow:1px 0 0 #4a4a4e,-10px 0 30px rgba(255,255,255,.1)}
 @media(hover:none){.nav{display:none}}
 body.fs .bar,body.fs .nav,body.fs #side,body.fs #pop,body.fs #scrim{display:none!important}
+#fsX{position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:calc(env(safe-area-inset-left) + 10px);z-index:22;width:44px;height:44px;border-radius:50%;background:var(--hover);color:var(--fg);opacity:.55;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+#fsX svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .bar{position:absolute;left:0;right:0;z-index:20;display:flex;align-items:center;padding:0 14px;background:var(--chrome);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);transition:opacity .25s,transform .25s}
 #topbar{top:0;height:52px;border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 #bottombar{bottom:0;min-height:52px;border-top:1px solid var(--line);flex-direction:column;justify-content:center;gap:2px;padding:6px 24px calc(6px + env(safe-area-inset-bottom))}
@@ -154,6 +156,8 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
     <button class="nav l" id="prev" aria-label="上一页">‹</button>
     <button class="nav r" id="next" aria-label="下一页">›</button>
   </div>
+
+  <button id="fsX" aria-label="退出全屏" hidden><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
 
   <div class="bar" id="topbar">
     <div class="tb">
@@ -547,6 +551,7 @@ document.body.dataset.theme=S.theme;
  * ============================================================ */
 const stage=$('#stage');
 const HAS_TOUCH=navigator.maxTouchPoints>0||'ontouchstart' in window;
+const IS_IOS=HAS_TOUCH&&(/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'); // iPad Safari 会自称 Mac
 class View{constructor(w){this.wrap=w;this.frame=w.querySelector('iframe');this.ci=-1;this.pages=1}get doc(){return this.frame.contentDocument}}
 let main=new View($('#vA')),alt=new View($('#vB'));
 let book=null,bookId=null,cur={ci:0,page:0,pages:1,step:1,W:600,H:600,g:40},tok=0,totalSize=1,turning=false;
@@ -818,7 +823,7 @@ function tapZone(x){
   if(popOpen()){closePop();return}
   if(sideOpen()){closeSide();return}
   const w=stage.clientWidth;
-  if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else if(fakeFull)toggleFull();else if(!isFull())document.body.classList.toggle('ui');
+  if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else if(!isFull())document.body.classList.toggle('ui');
 }
 stage.addEventListener('pointerdown',e=>{if(!e.target.closest('.nav')||(S.finger&&e.pointerType==='touch'))pdown(e,null)});
 stage.addEventListener('pointermove',pmove);
@@ -873,7 +878,7 @@ function onKey(e){
   else if(k==='Escape'){if(isFull()&&!popOpen()&&!sideOpen())return;if(popOpen())closePop();else if(sideOpen())closeSide();else closeBook()}
   else if(k==='+'||k==='='){changeSize(1)}
   else if(k==='-'||k==='_'){changeSize(-1)}
-  else if(k==='f'||k==='F'){toggleFull()}
+  else if(k==='f'||k==='F'){if(!fakeFull)toggleFull()}
   else if(k==='t'||k==='T'){sideOpen()?closeSide():openSide()}
 }
 document.addEventListener('keydown',onKey);
@@ -936,16 +941,21 @@ $('#tocBtn').onclick=()=>sideOpen()?closeSide():openSide();
 $('#aaBtn').onclick=()=>popOpen()?closePop():openPop();
 $('#scrim').onclick=()=>{closeSide();closePop()};
 $('#backBtn').onclick=closeBook;
-/* 从主屏幕打开时本来就没有浏览器界面：只收起工具栏即可，不用系统全屏（系统全屏里连续触摸会被 Safari 当成“正在键入”而弹窗） */
+/* iPad 上不用 Safari 的系统全屏：它的“下滑退出”和“正在键入”弹窗是防钓鱼设计，网页无法关闭（WebKit bug 264215）。
+   改用页面内全屏，只有左上角的叉号能退出 */
 let fakeFull=false;
 function isFull(){return fakeFull||document.fullscreenElement||document.webkitFullscreenElement}
 function toggleFull(){
-  if(navigator.standalone===true&&HAS_TOUCH){fakeFull=!fakeFull;onFullChange();return}
+  if(IS_IOS){
+    fakeFull=!fakeFull;onFullChange();
+    if(fakeFull&&navigator.standalone!==true&&!lsGet('fsTip',0)){lsSet('fsTip',1);toast('想把地址栏也隐藏：点分享 → 添加到主屏幕，再从桌面图标打开',6000)}
+    return;
+  }
   const de=document.documentElement;
   if(isFull())(document.exitFullscreen||document.webkitExitFullscreen).call(document);
   else{const f=de.requestFullscreen||de.webkitRequestFullscreen;if(f)Promise.resolve(f.call(de)).catch(e=>toast('无法进入全屏：'+e.message));else toast('此浏览器不支持全屏')}
 }
-$('#fsBtn').onclick=toggleFull;
+$('#fsBtn').onclick=toggleFull;$('#fsX').onclick=()=>{if(fakeFull)toggleFull()};
 function syncPen(){$('#penBtn').classList.toggle('on',!!S.penOff)}
 $('#penBtn').onclick=()=>{
   S.penOff=!S.penOff;saveSettings();syncPen();
@@ -960,7 +970,7 @@ $('#fingerBtn').onclick=()=>{
 syncFinger();
 function onFullChange(){
   $('#fsBtn').classList.toggle('on',!!isFull());
-  document.body.classList.toggle('fs',!!isFull());
+  document.body.classList.toggle('fs',!!isFull());$('#fsX').hidden=!fakeFull;
   if(isFull()){closeSide();closePop();document.body.classList.remove('ui')}else pokeUI();
   $('#fsBtn').innerHTML=isFull()?'<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   setTimeout(relayout,150);
