@@ -49,6 +49,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .pgw.main{z-index:2}.pgw.alt{z-index:1;visibility:hidden;pointer-events:none}.pgw.alt.show{visibility:visible}.pgw.alt.top{z-index:3}
 .pgw iframe{position:absolute;border:0;background:transparent}
 #stage{touch-action:none}
+body.finger .bar{touch-action:none}              /* 手指模式：工具栏上也能左右滑 */
 #flap{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;display:none;background:var(--bg)}
 #flap.next{background:linear-gradient(to right,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:-2px 0 14px rgba(0,0,0,.16),10px 0 30px rgba(0,0,0,.3)}
 #flap.prev{background:linear-gradient(to left,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:2px 0 14px rgba(0,0,0,.16),-10px 0 30px rgba(0,0,0,.3)}
@@ -63,6 +64,7 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
 .ib{width:36px;height:34px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:15px}
 .ib:hover,.ib.on{background:var(--hover)}
 #penBtn.on{background:rgba(255,69,58,.18);color:#ff453a}
+#fingerBtn.on{background:rgba(48,209,88,.2);color:#30d158}
 .ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ttl{flex:2;text-align:center;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
 .ttl small{display:block;font-weight:400;color:var(--muted);font-size:11px}
@@ -152,6 +154,7 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
     <div class="ttl" id="ttl"></div>
     <div class="tb r">
       <button class="ib" id="penBtn" title="禁用 Pencil（开启后 Pencil 在书页上完全不响应）"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L16.5 4.5a2 2 0 0 1 3 3L9 18z"/><path d="M14.5 6.5l3 3"/><path d="M3.5 3.5l17 17"/></svg></button>
+      <button class="ib" id="fingerBtn" title="手指模式（开启后屏幕任意位置左右滑动都能翻页）"><svg viewBox="0 0 24 24"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5.5l5 1a2 2 0 0 1 1.6 2.3l-.9 5.2a2 2 0 0 1-2 1.7h-4.5a2 2 0 0 1-1.6-.8L5.4 14.8a1.5 1.5 0 0 1 2.3-1.9L9 14.3z"/></svg></button>
       <button class="ib" id="fsBtn" title="全屏 (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button class="ib aa" id="aaBtn" title="外观与字体"><span style="font-size:12px">A</span><b>A</b></button>
     </div>
@@ -526,7 +529,7 @@ const FONTS=[
   {k:'kai',n:'楷体',f:'"Kaiti SC",STKaiti,KaiTi,"楷体",serif'},
   {k:'ny',n:'Georgia',f:'"New York",Charter,Georgia,"Songti SC",serif'},
   {k:'orig',n:'原书字体',f:''}];
-const S=Object.assign({theme:'white',size:20,font:'serif',lh:1.75,justify:true,maxw:1200,penOff:false},lsGet('settings',{}));
+const S=Object.assign({theme:'white',size:20,font:'serif',lh:1.75,justify:true,maxw:1200,penOff:false,finger:false},lsGet('settings',{}));
 const saveSettings=()=>lsSet('settings',S);
 document.body.dataset.theme=S.theme;
 
@@ -723,13 +726,15 @@ function pdown(e,v){
   if(pen&&S.penOff)return;                       // 禁用 Pencil：完全不响应
   const off=v?v.frame.getBoundingClientRect().left:0;
   let corner=0;
+  const swipe=S.finger&&e.pointerType==='touch'; // 手指模式：任意位置、只看左右方向
+  const noTap=!!(e.target.closest&&e.target.closest('.bar,.nav')); // 按钮上只认滑动，点击交给按钮本身
   if(pen){                                       // Pencil 只能抓页角翻页
     const P=stage.clientWidth,H=stage.clientHeight,cs=Math.max(110,Math.min(P,H)*.16),x=e.clientX+off,y=e.clientY;
     if(x>P-cs&&y<cs)corner=1;                    // 右上角 → 向左拉 = 下一页
     else if(x<cs&&y>H-cs)corner=-1;              // 左下角 → 向右拉 = 上一页
     else return;
   }
-  g={pen,corner,id:e.pointerId,off,sx:e.clientX+off,sy:e.clientY,t:performance.now(),dir:0,p:0,dx:0,moved:false,ready:false,dead:false,released:false,commit:false,target:null,
+  g={pen,corner,swipe,noTap,id:e.pointerId,off,sx:e.clientX+off,sy:e.clientY,t:performance.now(),dir:0,p:0,dx:0,moved:false,ready:false,dead:false,released:false,commit:false,target:null,
      isLink:!!(e.target.closest&&e.target.closest('a'))};
 }
 function pmove(e){
@@ -737,7 +742,7 @@ function pmove(e){
   const dx=e.clientX+g.off-g.sx,dy=e.clientY-g.sy;g.dx=dx;
   if(Math.hypot(dx,dy)>12)g.moved=true;
   if(!g.dir){
-    const ok=g.pen?(Math.abs(dx)>10&&(dx<0)===(g.corner>0)):(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.2);
+    const ok=g.swipe?Math.abs(dx)>16:g.pen?(Math.abs(dx)>10&&(dx<0)===(g.corner>0)):(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.2);
     if(ok){
       const m=g;m.dir=dx<0?1:-1;turning=true;
       prepare(m.dir).then(t=>{
@@ -755,12 +760,12 @@ function pend(e,cancel){
   if(!g||e.pointerId!==g.id)return;
   const m=g;g=null;
   if(!m.dir){
-    if(!cancel&&!m.pen&&!m.isLink&&!m.moved&&performance.now()-m.t<600)tapZone(m.sx);
+    if(!cancel&&!m.pen&&!m.isLink&&!m.noTap&&!m.moved&&performance.now()-m.t<600)tapZone(m.sx);
     return;
   }
   m.released=true;
   const dt=Math.max(1,performance.now()-m.t),signed=m.dir>0?-m.dx:m.dx;
-  m.commit=!cancel&&(m.p>.3||(signed>35&&signed/dt>.45));
+  m.commit=!cancel&&(m.swipe?signed>30:(m.p>.3||(signed>35&&signed/dt>.45))); // 手指模式不要求速度和长距离
   if(m.ready)finishDrag(m);else if(m.dead)turning=false;
 }
 async function finishDrag(m){
@@ -774,10 +779,19 @@ function tapZone(x){
   const w=stage.clientWidth;
   if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else if(!isFull())document.body.classList.toggle('ui');
 }
-stage.addEventListener('pointerdown',e=>{if(!e.target.closest('.nav'))pdown(e,null)});
+stage.addEventListener('pointerdown',e=>{if(!e.target.closest('.nav')||(S.finger&&e.pointerType==='touch'))pdown(e,null)});
 stage.addEventListener('pointermove',pmove);
 stage.addEventListener('pointerup',e=>pend(e,false));
 stage.addEventListener('pointercancel',e=>pend(e,true));
+/* 手指模式：顶栏 / 底栏不在 stage 里，单独接手势（进度条除外） */
+for(const bar of document.querySelectorAll('.bar')){
+  bar.addEventListener('pointerdown',e=>{
+    if(S.finger&&e.pointerType==='touch'&&e.target.id!=='seek'&&!popOpen()&&!sideOpen())pdown(e,null);
+  });
+  bar.addEventListener('pointermove',pmove);
+  bar.addEventListener('pointerup',e=>pend(e,false));
+  bar.addEventListener('pointercancel',e=>pend(e,true));
+}
 
 function attachDoc(v){
   const doc=v.doc;
@@ -890,6 +904,12 @@ $('#penBtn').onclick=()=>{
   toast(S.penOff?'Pencil 已禁用：在书页上不会有任何响应':'Pencil 已启用：从右上角向左拉翻下一页，从左下角向右拉翻上一页',3800);
 };
 syncPen();
+function syncFinger(){$('#fingerBtn').classList.toggle('on',!!S.finger);document.body.classList.toggle('finger',!!S.finger)}
+$('#fingerBtn').onclick=()=>{
+  S.finger=!S.finger;saveSettings();syncFinger();
+  toast(S.finger?'手指模式已开启：屏幕任意位置左滑下一页，右滑上一页':'手指模式已关闭',3000);
+};
+syncFinger();
 ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{
   $('#fsBtn').classList.toggle('on',!!isFull());
   document.body.classList.toggle('fs',!!isFull());
