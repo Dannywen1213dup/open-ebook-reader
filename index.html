@@ -689,6 +689,7 @@ function fillView(v,ci,data){
   if(data.node){for(const n of [...data.node.childNodes])doc.body.appendChild(doc.importNode(n,true))}
   else doc.body.innerHTML=data.html;
   if(data.node&&data.node.id)doc.body.id=data.node.id; // 有的书把章节锚点写在 <body id> 上
+  if(book.marks&&book.marks[ci])addMarks(doc,book.marks[ci]);
   v.ci=ci;v.gen=(v.gen||0)+1;v.tocPos=null;attachDoc(v);
 }
 // 等图片和书内字体就绪。iPad Safari 里 iframe 内的 load 事件传不到这里，所以轮询
@@ -794,6 +795,7 @@ $('#next').onclick=nextPage;$('#prev').onclick=prevPage;
 
 /* ---------- 触屏手势（iPad / 手机）：点左右半边翻页，拖动跟手卷页 ---------- */
 let g=null;
+const SWIPE_START=20,SWIPE_TURN=45;              // 手指模式：横移超过 20px 才算滑动，松手时超过 45px 才翻页
 function pdown(e,v){
   if(e.pointerType==='mouse'||!book)return;
   const swipe=S.finger&&e.pointerType==='touch'; // 手指模式：任意位置、只看左右方向
@@ -818,9 +820,9 @@ function pdown(e,v){
 function pmove(e){
   if(!g||e.pointerId!==g.id)return;
   const dx=e.clientX+g.off-g.sx,dy=e.clientY-g.sy;g.dx=dx;
-  if(Math.hypot(dx,dy)>12)g.moved=true;
+  if(Math.hypot(dx,dy)>(g.swipe?SWIPE_START:12))g.moved=true;
   if(!g.dir){
-    const ok=g.swipe?Math.abs(dx)>16:g.pen?(Math.abs(dx)>10&&(dx<0)===(g.corner>0)):(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.2);
+    const ok=g.swipe?Math.abs(dx)>SWIPE_START:g.pen?(Math.abs(dx)>10&&(dx<0)===(g.corner>0)):(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.2);
     if(ok&&!turning){
       const m=g;m.dir=dx<0?1:-1;turning=true;
       prepare(m.dir).then(t=>{
@@ -839,16 +841,16 @@ function pend(e,cancel){
   const m=g;g=null;
   if(m.swipe&&!cancel)m.dx=e.clientX+m.off-m.sx;
   if(!m.dir){
-    if(m.swipe&&!cancel&&Math.abs(m.dx)>30){flick(m.dx<0?1:-1);return} // 滑得太快、还没来得及跟手
+    if(m.swipe&&!cancel&&Math.abs(m.dx)>SWIPE_TURN){flick(m.dx<0?1:-1);return} // 滑得太快、还没来得及跟手
     if(!cancel&&!m.pen&&!m.isLink&&!m.noTap&&!m.moved&&performance.now()-m.t<600){
       const a=m.swipe&&linkAt(m.sx,m.sy);
-      if(a)followLink(a.getAttribute('href'));else tapZone(m.sx);
+      if(a)followLink(a);else if(m.swipe)tapPage();else tapZone(m.sx);
     }
     return;
   }
   m.released=true;
   const dt=Math.max(1,performance.now()-m.t),signed=m.dir>0?-m.dx:m.dx;
-  m.commit=!cancel&&(m.swipe?signed>30:(m.p>.3||(signed>35&&signed/dt>.45))); // 手指模式不要求速度和长距离
+  m.commit=!cancel&&(m.swipe?signed>SWIPE_TURN:(m.p>.3||(signed>35&&signed/dt>.45))); // 手指模式不要求速度和长距离
   if(m.ready)finishDrag(m);else if(m.dead)turning=false;
 }
 async function finishDrag(m){
@@ -865,12 +867,16 @@ function linkAt(x,y){
   const r=main.frame.getBoundingClientRect(),el=main.doc.elementFromPoint(x-r.left,y-r.top);
   return el&&el.closest?el.closest('a[href]'):null;
 }
-function followLink(href){
-  if(href==null)return;
+function followLink(a){
+  const href=a.getAttribute('href');if(href==null)return;
+  const key=plainKey(a.textContent),fix=key?book.toc.findIndex(e=>e.fixed&&plainKey(e.title)===key):-1;
+  if(fix>=0&&!isExternal(href)){goTo(book.toc[fix].ci,book.toc[fix].frag,fix);return}
   const r=book.resolveLink(cur.ci,href);
   if(r&&r.ext)window.open(r.ext,'_blank','noopener');
   else if(r)goTo(r.ci,r.frag);
 }
+/* 手指模式下点一下：只叫出工具栏（3 秒没动静自动收起），绝不翻页。全屏时不响应，只有叉号能退出 */
+function tapPage(){if(!isFull())pokeUI()}
 function tapZone(x){
   if(popOpen()){closePop();return}
   if(sideOpen()){closeSide();return}
@@ -886,7 +892,7 @@ const touchLayer=$('#touch');
 touchLayer.addEventListener('touchstart',e=>{const t=e.changedTouches[0];if(!(t&&t.touchType==='stylus'&&!S.penOff))e.preventDefault()},{passive:false});
 touchLayer.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 touchLayer.addEventListener('contextmenu',e=>e.preventDefault());
-touchLayer.addEventListener('click',e=>{const a=book&&linkAt(e.clientX,e.clientY);if(a)followLink(a.getAttribute('href'))}); // 鼠标 / Pencil 点链接
+touchLayer.addEventListener('click',e=>{const a=book&&linkAt(e.clientX,e.clientY);if(a)followLink(a)}); // 鼠标 / Pencil 点链接
 /* 手指模式：顶栏 / 底栏不在 stage 里，单独接手势（进度条除外） */
 for(const bar of document.querySelectorAll('.bar')){
   bar.addEventListener('pointerdown',e=>{
@@ -906,9 +912,9 @@ function attachDoc(v){
     if(v.pen&&S.penOff){e.preventDefault();return}
     const a=e.target.closest&&e.target.closest('a');
     if(!a)return;
-    const href=a.getAttribute('href');if(href==null)return;
+    if(a.getAttribute('href')==null)return;
     e.preventDefault();
-    followLink(href);
+    followLink(a);
   });
   doc.addEventListener('keydown',onKey);
   doc.addEventListener('mousemove',pokeUI);
@@ -941,8 +947,16 @@ let uiT=0;
 function pokeUI(){
   if(isFull())return;
   document.body.classList.add('ui');clearTimeout(uiT);
-  uiT=setTimeout(()=>{if(!$('#reader').hidden&&!popOpen()&&!sideOpen()&&!findOpen()&&!$('#bottombar').matches(':hover')&&!$('#topbar').matches(':hover'))document.body.classList.remove('ui')},3000);
+  uiT=setTimeout(()=>{
+    if($('#reader').hidden)return;
+    const hover=matchMedia('(hover:hover)').matches&&($('#bottombar').matches(':hover')||$('#topbar').matches(':hover')); // 触屏的 :hover 会一直粘着，不能算
+    if(popOpen()||sideOpen()||findOpen()||hover||uiHeld)pokeUI();else document.body.classList.remove('ui'); // 还在用就接着等
+  },3000);
 }
+/* 工具栏显示着的时候，屏幕上任何触摸都算“有动静”，重新计 3 秒；手指按住不放（如拖进度条）期间不收 */
+let uiHeld=false;
+const uiTouch=e=>{if(e.pointerType==='mouse')return;uiHeld=e.type==='pointerdown';if(document.body.classList.contains('ui')&&!$('#reader').hidden)pokeUI()};
+for(const t of ['pointerdown','pointerup','pointercancel'])document.addEventListener(t,uiTouch,true);
 document.addEventListener('mousemove',()=>{if(!$('#reader').hidden)pokeUI()});
 
 /* 进度显示 */
@@ -1001,18 +1015,19 @@ const T_SKIP=/^(script|style|title|template|iframe|object|embed|rt|rp)$/i;
 const T_BLOCK=/^(body|p|div|h[1-6]|li|ul|ol|dl|dt|dd|table|tr|td|th|section|article|aside|header|footer|nav|blockquote|pre|figure|figcaption|hr|center)$/i;
 /* 把一章压成一条纯文本。原文件和已排版的页面用同一个函数，所以“第几处匹配”两边一致 */
 function textIndex(root,ids){
-  let text='';const nodes=[],pos={};
+  let text='';const nodes=[],pos={},heads=[];
   const sep=()=>{if(text&&!text.endsWith(SEP))text+=SEP};
   (function walk(el){
     if(ids)for(const id of [el.id,el.getAttribute('name')])if(id&&ids.has(id)&&!(id in pos))pos[id]=text.length;
     const block=T_BLOCK.test(el.localName);if(block)sep();
+    if(/^h[1-6]$/i.test(el.localName))heads.push(text.length);
     for(const n of el.childNodes){
       if(n.nodeType===3||n.nodeType===4){nodes.push({node:n,start:text.length});text+=n.data}
       else if(n.nodeType===1){if(n.localName==='br')text+='\n';else if(!T_SKIP.test(n.localName))walk(n)}
     }
     if(block)sep();
   })(root);
-  return {text,nodes,pos};
+  return {text,nodes,pos,heads};
 }
 const CJK=/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
 function findRe(q){                               // 忽略大小写；忽略汉字间的换行空白、英文软连字符；弯直引号等价
@@ -1026,8 +1041,66 @@ function findRe(q){                               // 忽略大小写；忽略汉
 }
 async function chapterText(b,ci){
   const c=b.texts||(b.texts=[]);
-  if(!c[ci]){const {text,pos}=textIndex(await b.textRoot(ci),new Set(b.toc.filter(e=>e.ci===ci&&e.frag).map(e=>e.frag)));c[ci]={text,pos}}
+  if(!c[ci]){const {text,pos,heads}=textIndex(await b.textRoot(ci),new Set(b.toc.filter(e=>e.ci===ci&&e.frag).map(e=>e.frag)));c[ci]={text,pos,heads}}
   return c[ci];
+}
+/* ---------- 目录校正 ----------
+   有些 EPUB（多见于 Calibre 转换）目录里的链接本身就指错了章节。打开书时逐条核对：
+   落点附近有这个标题 → 链接可信；没有 → 去全书正文里找同名标题，并要求前后顺序说得通，才改过去。
+   找不到同名标题的（扉页、图片标题等）一律保持原样。 */
+const plainKey=s=>s.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,'').toLowerCase();
+async function repairToc(b){
+  const toc=b.toc,want=new Set(toc.map(e=>plainKey(e.title)).filter(Boolean)),t0=performance.now();
+  const found=new Map();                         // 标题 → [{ci,off,end,head}]
+  for(let ci=0;ci<b.chapters.length;ci++){
+    if(performance.now()-t0>5000)return;         // 特别大的书不为这个等太久
+    let d;try{d=await chapterText(b,ci)}catch{continue}
+    const heads=new Set(d.heads),bl=[];let o=0;
+    for(const seg of d.text.split(SEP)){const key=plainKey(seg);if(key)bl.push({key,off:o+seg.search(/\S/),end:o+seg.length,head:heads.has(o)});o+=seg.length+1}
+    const hit=bl.map((x,i)=>{                      // 标题可能拆成两三行：“第1章” + “标题”
+      let acc='';for(let n=0;n<3&&i+n<bl.length;n++){acc+=bl[i+n].key;if(want.has(acc))return {key:acc,ci,off:x.off,end:bl[i+n].end,head:x.head,n:n+1}}
+      return null});
+    for(let i=0;i<hit.length;){                   // 连着四条以上都是目录标题 → 这是书里的“目录页”，不是正文
+      if(!hit[i]){i++;continue}
+      let j=i;const run=[];while(j<hit.length&&hit[j]){run.push(hit[j]);j+=hit[j].n}
+      if(run.length<4)for(const h of run){if(!found.has(h.key))found.set(h.key,[]);found.get(h.key).push(h)}
+      i=j;
+    }
+  }
+  const opts=[];let bad=0;                       // 每条目录的候选位置，按目录顺序排列
+  toc.forEach((e,i)=>{
+    const key=plainKey(e.title),d=b.texts[e.ci],at=d?(e.frag?d.pos[e.frag]??0:0):0,c=(found.get(key)||[]).slice(0,40);
+    const near=c.some(h=>h.ci===e.ci&&h.end>=at&&h.off<=at+300)||(key.length>5&&d&&plainKey(d.text.slice(at,at+600)).includes(key));
+    const picture=d&&!plainKey(d.text.slice(at))&&!outOfOrder(b,toc,i); // 落点是整页图片（书名页等），没有文字可核对，顺序又对 → 相信原链接
+    if(near||picture)opts.push({i,ci:e.ci,off:at,w:near?3:1,keep:true});
+    else{for(const h of c)opts.push({i,ci:h.ci,off:h.off,w:h.head?2:1,head:h.head});if(c.length)bad++}
+  });
+  if(!bad)return;
+  // 选出总分最高、且前后顺序不倒退的一组
+  const best=opts.map(o=>o.w),from=opts.map(()=>-1);let top=-1;
+  opts.forEach((o,j)=>{
+    for(let k=0;k<j;k++){const p=opts[k];if(p.i<o.i&&(p.ci<o.ci||(p.ci===o.ci&&p.off<=o.off))&&best[k]+o.w>best[j]){best[j]=best[k]+o.w;from[j]=k}}
+    if(top<0||best[j]>best[top])top=j;
+  });
+  b.marks={};
+  for(let j=top;j>=0;j=from[j]){
+    const o=opts[j],e=toc[o.i];if(o.keep||!o.head&&o.w<2&&!outOfOrder(b,toc,o.i))continue;
+    const id='__toc'+o.i;e.ci=o.ci;e.frag=id;e.fixed=true;
+    (b.marks[o.ci]||(b.marks[o.ci]=[])).push({id,off:o.off});b.texts[o.ci].pos[id]=o.off;
+  }
+}
+/* 普通段落（不是 h1~h6）只在原链接明显排错顺序时才采用 */
+function outOfOrder(b,toc,i){
+  const at=e=>[e.ci,b.texts[e.ci]&&e.frag?b.texts[e.ci].pos[e.frag]??0:0],lt=(x,y)=>x[0]<y[0]||(x[0]===y[0]&&x[1]<y[1]);
+  const me=at(toc[i]);return (i>0&&lt(me,at(toc[i-1])))||(i<toc.length-1&&lt(at(toc[i+1]),me));
+}
+/* 校正过的条目在原书里没有锚点，排版时补一个 */
+function addMarks(doc,marks){
+  const {nodes}=textIndex(doc.body);
+  for(const {id,off} of marks){
+    const x=nodes.find(n=>off>=n.start&&off<n.start+n.node.data.length);if(!x)continue;
+    const a=doc.createElement('span');a.id=id;x.node.parentNode.insertBefore(a,x.node);
+  }
 }
 function markHit(doc,{q,k}){
   const ix=textIndex(doc.body),m=[...ix.text.matchAll(findRe(q))][k];if(!m)return;
@@ -1190,7 +1263,11 @@ addEventListener('resize',()=>{clearTimeout(rsT);rsT=setTimeout(relayout,120)});
  * ============================================================ */
 async function parseBuffer(buf){
   const u8=new Uint8Array(buf);
-  if(u8[0]===0x50&&u8[1]===0x4b)return loadEpub(buf);
+  if(u8[0]===0x50&&u8[1]===0x4b){
+    const b=await loadEpub(buf);
+    try{await repairToc(b)}catch(e){console.warn('目录校正失败',e)}
+    return b;
+  }
   const id=String.fromCharCode(...u8.subarray(60,68));
   if(id==='BOOKMOBI'||id==='TEXtREAd')return loadMobi(buf);
   throw new Error('无法识别的文件格式，仅支持 EPUB / MOBI / AZW');
