@@ -65,6 +65,7 @@ body.ui #foot{visibility:hidden}
 .rollNav[hidden]{display:none}
 #rollNext{margin:36px auto 0}
 body.rolling #foot{bottom:0;padding:8px 12px max(10px,env(safe-area-inset-bottom));background:var(--bg)}
+#roll.pc iframe{pointer-events:auto}
 #rollBtn.on{background:rgba(10,132,255,.2);color:#0a84ff}
 #estBar{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 #flap{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;display:none;background:var(--bg)}
@@ -1103,6 +1104,7 @@ async function rollShow(ci,target,my){
       if(i===s[0]&&INK.test(texts[n].slice(0,s[1]))){cutSeg(doc,el,s[1],true);base=s[1]}
       return {ci:i,el,base,len:texts[n].length};
     });
+    if(IS_PC)rollListen(doc);
     span=[s,t];cur.ci=ci;cur.goal=target;shown=true;pageSeen=null;main.ci=alt.ci=-1;
     $('#rollPrev').hidden=s[0]===0&&s[1]===0;
     $('#rollNext').hidden=t[0]>=b.chapters.length-1&&t[1]===Infinity;
@@ -1206,13 +1208,31 @@ rollEl.addEventListener('scroll',()=>{
   rollT=setTimeout(()=>{rollT=0;rollSync()},150);
 },{passive:true});
 rollEl.addEventListener('mousemove',()=>pokeUI());
-rollEl.addEventListener('click',e=>{
-  if(e.target.closest('button'))return;
-  const r=rollFrame.getBoundingClientRect(),el=rollDoc().elementFromPoint(e.clientX-r.left,e.clientY-r.top),a=el&&el.closest&&el.closest('a[href]');
+/* 正文里点了一下：链接就跳转，否则和点页面一样 */
+function rollTap(el){
+  const a=el&&el.closest&&el.closest('a[href]');
   if(a){const seg=segs.find(x=>x.el.contains(a));if(seg)cur.ci=seg.ci;followLink(a);return}
   if(popOpen()){closePop();return}
   tapPage();
+}
+rollEl.addEventListener('click',e=>{
+  if(e.target.closest('button'))return;
+  const r=rollFrame.getBoundingClientRect();
+  rollTap(rollDoc().elementFromPoint(e.clientX-r.left,e.clientY-r.top));
 });
+/* 只有确认是电脑（没有触摸屏的 Windows / Mac / Linux）才让鼠标直接作用在正文上，可以框选复制；
+   其他情况一律保持不接收指针事件，手指滑动交给外层滚动。iPad 的 UA 也写着 Macintosh，靠触点数区分 */
+const IS_PC=!IS_IOS&&!navigator.maxTouchPoints&&/Windows NT|Macintosh|X11|CrOS/.test(navigator.userAgent)&&matchMedia('(pointer:fine)').matches;
+rollEl.classList.toggle('pc',IS_PC);
+/* 放开之后，点击、按键、鼠标移动都落在 iframe 里面，要在里面接（每次重写内容后重新挂） */
+function rollListen(doc){
+  doc.addEventListener('click',e=>{
+    e.preventDefault();
+    if(doc.getSelection().isCollapsed)rollTap(e.target);   // 刚框选完不算点击
+  });
+  doc.addEventListener('keydown',onKey);
+  doc.addEventListener('mousemove',pokeUI);
+}
 $('#rollNext').onclick=()=>{if(span)showChapter(span[1][0],{off:span[1][1]===Infinity?0:span[1][1]})};
 $('#rollPrev').onclick=async()=>{
   if(!span)return;
