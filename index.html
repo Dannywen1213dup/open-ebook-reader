@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="图书">
 <title>图书</title>
 <style>
-:root{--accent:#0a84ff;--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif}
+:root{--sw:clamp(270px,30vw,340px);--accent:#0a84ff;--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden}
 body{font-family:var(--ui);background:var(--bg);color:var(--fg);transition:background .25s,color .25s;-webkit-font-smoothing:antialiased}
@@ -55,6 +55,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 body.finger .bar{touch-action:none}              /* 手指模式：工具栏上也能左右滑 */
 /* 手指模式的透明触摸层：iPad Safari 不会把 sandbox iframe 里的触摸事件交给父页面，所以在书页上面盖一层来接手势 */
 #touch{position:absolute;inset:0;z-index:8;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transform:translateZ(0)}
+/* 页脚：本章进度和预计阅读时间。工具栏出来时由底部工具栏里的那一行代替 */
+#foot{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));z-index:13;padding:0 12px;text-align:center;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums;pointer-events:none}
+body.ui #foot{visibility:hidden}
+/* 滚动模式：整章放在一个可上下滚动的层里，用系统原生滚动 */
+#roll{position:absolute;inset:0;z-index:12;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:var(--bg);padding:calc(env(safe-area-inset-top) + 64px) 0 120px}
+#roll iframe{display:block;margin:0 auto;border:0;height:0;pointer-events:none;background:transparent}
+.rollNav{display:block;margin:12px auto 28px;padding:12px 34px;border:1px solid var(--line);border-radius:999px;background:var(--hover);color:var(--fg);font-size:15px;touch-action:manipulation}
+.rollNav[hidden]{display:none}
+#rollNext{margin:36px auto 0}
+body.rolling #foot{bottom:0;padding:8px 12px max(10px,env(safe-area-inset-bottom));background:var(--bg)}
+#rollBtn.on{background:rgba(10,132,255,.2);color:#0a84ff}
+#estBar{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 #flap{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;display:none;background:var(--bg)}
 #flap.next{background:linear-gradient(to right,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:-2px 0 14px rgba(0,0,0,.16),10px 0 30px rgba(0,0,0,.3)}
 #flap.prev{background:linear-gradient(to left,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:2px 0 14px rgba(0,0,0,.16),-10px 0 30px rgba(0,0,0,.3)}
@@ -82,6 +94,7 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
 .aa b{font-size:19px;font-weight:500}
 .back{padding:0 10px 0 4px;width:auto;gap:2px;color:var(--accent);font-size:14px}
 .back svg{stroke:var(--accent)}
+@media(max-width:500px){#topbar{padding-left:6px;padding-right:6px}#topbar .ib{width:32px}#topbar .back{font-size:0;width:28px;padding:0;gap:0}#topbar .aa{width:36px;padding:0}#topbar .tb{gap:2px}}
 .nav{position:absolute;top:50%;z-index:10;width:44px;height:80px;margin-top:-40px;font-size:42px;font-weight:200;color:var(--muted);opacity:0;transition:opacity .2s;display:flex;align-items:center;justify-content:center}
 .nav.l{left:max(2px,calc(50% - var(--hw,400px) - 50px))}.nav.r{right:max(2px,calc(50% - var(--hw,400px) - 50px))}
 #reader:hover .nav{opacity:.5}.nav:hover{opacity:1!important}
@@ -99,7 +112,12 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
 /* 侧栏 */
 #side{position:absolute;top:0;bottom:0;left:0;width:min(340px,86vw);z-index:30;background:var(--chrome);backdrop-filter:saturate(180%) blur(30px);-webkit-backdrop-filter:saturate(180%) blur(30px);border-right:1px solid var(--line);transform:translateX(-102%);transition:transform .3s cubic-bezier(.3,.8,.3,1);display:flex;flex-direction:column;box-shadow:6px 0 30px rgba(0,0,0,.12)}
 #side.open{transform:none}
-#side header{padding:18px 20px 12px}
+#side header{display:flex;align-items:flex-start;gap:8px;padding:14px 10px 12px 20px}
+#side header>div{flex:1;min-width:0;padding-top:4px}
+#sideX{flex:none;width:40px;height:40px;color:var(--accent)}
+/* 目录常驻：屏幕够宽时书页和工具栏往右让，不盖住正文 */
+@media(min-width:700px){#side{width:var(--sw);box-shadow:none}}
+body.sided:not(.fs) #stage,body.sided:not(.fs) #roll,body.sided:not(.fs) #foot,body.sided:not(.fs) .bar{left:var(--sw)}
 #side h2{margin:0;font-size:20px}
 #side .by{font-size:12px;color:var(--muted);margin-top:2px}
 #toc{flex:1;overflow-y:auto;padding:4px 10px 30px}
@@ -177,6 +195,13 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
     <button class="nav r" id="next" aria-label="下一页">›</button>
   </div>
 
+  <div id="roll" hidden>
+    <button class="rollNav" id="rollPrev">↑ 上一章</button>
+    <iframe sandbox="allow-same-origin" title="book" scrolling="no"></iframe>
+    <button class="rollNav" id="rollNext">下一章 ↓</button>
+  </div>
+  <div id="foot"></div>
+
   <button id="fsX" aria-label="退出全屏" hidden><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
 
   <div class="bar" id="topbar">
@@ -188,6 +213,7 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
     <div class="tb r">
       <button class="ib" id="penBtn" title="禁用 Pencil（开启后 Pencil 在书页上完全不响应）"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L16.5 4.5a2 2 0 0 1 3 3L9 18z"/><path d="M14.5 6.5l3 3"/><path d="M3.5 3.5l17 17"/></svg></button>
       <button class="ib" id="fingerBtn" title="手指模式（开启后屏幕任意位置左右滑动都能翻页）"><svg viewBox="0 0 24 24"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5.5l5 1a2 2 0 0 1 1.6 2.3l-.9 5.2a2 2 0 0 1-2 1.7h-4.5a2 2 0 0 1-1.6-.8L5.4 14.8a1.5 1.5 0 0 1 2.3-1.9L9 14.3z"/></svg></button>
+      <button class="ib" id="rollBtn" title="滚动模式（整章上下滚动）"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
       <button class="ib" id="fsBtn" title="全屏 (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button class="ib aa" id="aaBtn" title="外观与字体"><span style="font-size:12px">A</span><b>A</b></button>
       <button class="ib" id="findBtn" title="搜索全书 (⌘F)"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
@@ -197,11 +223,13 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
   <div class="bar" id="bottombar">
     <input type="range" id="seek" min="0" max="1000" value="0">
     <div class="pg"><span id="pgL"></span><span id="pgR"></span></div>
+    <div id="estBar"></div>
   </div>
 
   <div class="scrim" id="scrim" hidden></div>
   <aside id="side">
-    <header><h2 id="sTitle"></h2><div class="by" id="sBy"></div></header>
+    <header><div><h2 id="sTitle"></h2><div class="by" id="sBy"></div></div>
+      <button class="ib" id="sideX" title="收起目录 (T)" aria-label="收起目录"><svg viewBox="0 0 24 24"><path d="M12 6l-6 6 6 6M18.5 6l-6 6 6 6"/></svg></button></header>
     <div id="toc"></div>
   </aside>
 
@@ -583,7 +611,7 @@ const FONTS=[
   {k:'kai',n:'楷体',f:'"Kaiti SC",STKaiti,KaiTi,"楷体",serif'},
   {k:'ny',n:'Georgia',f:'"New York",Charter,Georgia,"Songti SC",serif'},
   {k:'orig',n:'原书字体',f:''}];
-const S=Object.assign({theme:'white',size:20,font:'serif',lh:1.75,justify:true,maxw:1200,penOff:false,finger:false},lsGet('settings',{}));
+const S=Object.assign({theme:'white',size:20,font:'serif',lh:1.75,justify:true,maxw:1200,penOff:false,finger:false,roll:false},lsGet('settings',{}));
 const saveSettings=()=>lsSet('settings',S);
 document.body.dataset.theme=S.theme;
 
@@ -668,16 +696,38 @@ function fragEl(doc,frag){
 }
 const pageOfFrag=(v,frag)=>{const el=fragEl(v.doc,frag);return el?pageAt(v,el):0};
 /* 跳转后记住“目标”(cur.goal)，图片 / 字体加载完或改字号时按目标重新定位；用户自己翻页后目标作废，才按阅读比例估算 */
+/* 当前页第一个看得见的字（或图片）。开关目录、改字号、转屏时用它保持位置，来回切换也不会越漂越远 */
+function firstVisible(){
+  const doc=main.doc,w=doc.createTreeWalker(doc.body,5),q=doc.createRange(),col=r=>Math.floor((r.left+cur.g/2)/cur.step); // 0 = 当前页
+  const at=(n,i)=>{for(;i<n.data.length;i++){q.setStart(n,i);q.setEnd(n,i+1);const r=q.getClientRects()[0];if(r&&r.width)return col(r)}return 1e9};
+  while(w.nextNode()){
+    const n=w.currentNode;
+    if(n.nodeType===1){if(/^(img|svg)$/i.test(n.localName)){const r=n.getClientRects()[0];if(r&&col(r)===0)return {n}}continue}
+    if(!/\S/.test(n.data))continue;
+    q.selectNodeContents(n);const rs=q.getClientRects();if(!rs.length||col(rs[rs.length-1])<0)continue;
+    let lo=0,hi=n.data.length-1;while(lo<hi){const k=(lo+hi)>>1;if(at(n,k)>=0)hi=k;else lo=k+1}
+    return at(n,lo)===0?{n,i:lo}:null;
+  }
+  return null;
+}
+function pageOfPoint({n,i}){
+  if(i==null)return pageAt(main,n);
+  const q=main.doc.createRange();
+  for(let r;i<n.data.length;i++){q.setStart(n,i);q.setEnd(n,i+1);r=q.getClientRects()[0];if(r&&r.width)return Math.max(0,Math.min(cur.pages-1,Math.floor((r.left+main.doc.documentElement.scrollLeft+cur.g/2)/cur.step)))}
+  return pageAt(main,n);
+}
 function goalPage(){
   const t=cur.goal;if(!t)return null;
+  if(t.at)return pageOfPoint(t.at);
+  if(t.off!=null){const x=pointAt(textIndex(main.doc.body),t.off);return x?pageOfPoint({n:x[0],i:x[1]}):0}
   if(t.frac!=null)return Math.floor(t.frac*cur.pages+1e-6);
   if(t.end)return cur.pages-1;
   if(t.hit){const m=main.doc.querySelector('mark.hit');return m?pageAt(main,m):0}
   return pageOfFrag(main,t.frag);
 }
-let recalcT=0,altT=0;
+let recalcT=0,altT=0,shown=false;                  // shown：这本书的正文已经排出来了（之前不能存进度）
 function scheduleAlt(){clearTimeout(altT);altT=setTimeout(()=>{if(book&&!turning)ensureAlt(cur.ci)},500)}
-function schedRecalc(){clearTimeout(recalcT);recalcT=setTimeout(relayout,80)}
+function schedRecalc(settling=true){clearTimeout(recalcT);recalcT=setTimeout(()=>relayout(settling),80)}
 
 /* 把一章写进某个 View（主视图 / 备用视图） */
 function fillView(v,ci,data){
@@ -715,6 +765,7 @@ async function showChapter(ci,target={}){
   if(!book||ci<0||ci>=book.chapters.length)return;
   const my=++tok,ready=async()=>{while(turning&&my===tok){hurry=true;await sleep(16)}return my===tok&&!!book};
   if(!await ready())return;
+  if(S.roll)return rollShow(ci,target,my);
   if(main.ci===ci&&cur.ci===ci){clearHit(main.doc)}
   else{
     let data;
@@ -726,7 +777,7 @@ async function showChapter(ci,target={}){
     alt.ci=-1;scheduleAlt();
   }
   if(target.hit)markHit(main.doc,target.hit);
-  cur.goal=target;applyLayout();setPage(goalPage());
+  cur.goal=target;shown=true;pageSeen=null;applyLayout();setPage(goalPage());
 }
 const goTo=(ci,frag,toc)=>showChapter(ci,{frag,toc});
 
@@ -805,16 +856,16 @@ function pdown(e,v){
   }else if(turning)return;
   const pen=e.pointerType==='pen';
   if(pen&&S.penOff)return;                       // 禁用 Pencil：完全不响应
-  const off=v?v.frame.getBoundingClientRect().left:0;
+  const off=v?v.frame.getBoundingClientRect().left:0,left=stage.getBoundingClientRect().left; // left：目录常驻时书页右移的距离
   let corner=0;
   const noTap=!!(e.target.closest&&e.target.closest('.bar,.nav')); // 按钮上只认滑动，点击交给按钮本身
   if(pen){                                       // Pencil 只能抓页角翻页
-    const P=stage.clientWidth,H=stage.clientHeight,cs=Math.max(110,Math.min(P,H)*.16),x=e.clientX+off,y=e.clientY;
+    const P=stage.clientWidth,H=stage.clientHeight,cs=Math.max(110,Math.min(P,H)*.16),x=e.clientX+off-left,y=e.clientY;
     if(x>P-cs&&y<cs)corner=1;                    // 右上角 → 向左拉 = 下一页
     else if(x<cs&&y>H-cs)corner=-1;              // 左下角 → 向右拉 = 上一页
     else return;
   }
-  g={pen,corner,swipe,noTap,id:e.pointerId,off,sx:e.clientX+off,sy:e.clientY,t:performance.now(),dir:0,p:0,dx:0,moved:false,ready:false,dead:false,released:false,commit:false,target:null,
+  g={pen,corner,swipe,noTap,id:e.pointerId,off,left,sx:e.clientX+off,sy:e.clientY,t:performance.now(),dir:0,p:0,dx:0,moved:false,ready:false,dead:false,released:false,commit:false,target:null,
      isLink:!!(e.target.closest&&e.target.closest('a'))};
 }
 function pmove(e){
@@ -844,7 +895,7 @@ function pend(e,cancel){
     if(m.swipe&&!cancel&&Math.abs(m.dx)>SWIPE_TURN){flick(m.dx<0?1:-1);return} // 滑得太快、还没来得及跟手
     if(!cancel&&!m.pen&&!m.isLink&&!m.noTap&&!m.moved&&performance.now()-m.t<600){
       const a=m.swipe&&linkAt(m.sx,m.sy);
-      if(a)followLink(a);else if(m.swipe)tapPage();else tapZone(m.sx);
+      if(a)followLink(a);else if(m.swipe)tapPage();else tapZone(m.sx-m.left);
     }
     return;
   }
@@ -879,7 +930,7 @@ function followLink(a){
 function tapPage(){if(!isFull())pokeUI()}
 function tapZone(x){
   if(popOpen()){closePop();return}
-  if(sideOpen()){closeSide();return}
+  if(sideOpen()&&!sidePinned()){closeSide();return}
   const w=stage.clientWidth;
   if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else if(!isFull())document.body.classList.toggle('ui');
 }
@@ -896,7 +947,7 @@ touchLayer.addEventListener('click',e=>{const a=book&&linkAt(e.clientX,e.clientY
 /* 手指模式：顶栏 / 底栏不在 stage 里，单独接手势（进度条除外） */
 for(const bar of document.querySelectorAll('.bar')){
   bar.addEventListener('pointerdown',e=>{
-    if(S.finger&&e.pointerType==='touch'&&e.target.id!=='seek'&&!popOpen()&&!sideOpen()&&!findOpen())pdown(e,null);
+    if(S.finger&&e.pointerType==='touch'&&e.target.id!=='seek'&&!covering())pdown(e,null);
   });
   bar.addEventListener('pointermove',pmove);
   bar.addEventListener('pointerup',e=>pend(e,false));
@@ -930,15 +981,19 @@ function onKey(e){
   if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range')return;
   const k=e.key;
   if((e.metaKey||e.ctrlKey)&&(k==='f'||k==='F')){e.preventDefault();openFind();return}
+  if(S.roll){                                        // 滚动模式：方向键 / 翻页键就是滚动
+    const page=rollEl.clientHeight*.85,d={ArrowDown:80,ArrowUp:-80,PageDown:page,PageUp:-page,ArrowRight:page,ArrowLeft:-page,' ':e.shiftKey?-page:page}[k];
+    if(d){e.preventDefault();rollEl.scrollBy(0,d);return}
+  }
   if(k==='ArrowRight'||k==='PageDown'||k==='ArrowDown'||(k===' '&&!e.shiftKey)){e.preventDefault();nextPage()}
   else if(k==='ArrowLeft'||k==='PageUp'||k==='ArrowUp'||(k===' '&&e.shiftKey)){e.preventDefault();prevPage()}
   else if(k==='Home'){showChapter(0,{})}
   else if(k==='End'){showChapter(book.chapters.length-1,{end:true})}
-  else if(k==='Escape'){if(isFull()&&!popOpen()&&!sideOpen())return;if(findOpen())closeFind();else if(popOpen())closePop();else if(sideOpen())closeSide();else closeBook()}
+  else if(k==='Escape'){if(isFull())return;if(findOpen())closeFind();else if(popOpen())closePop();else if(sideOpen())closeSide();else closeBook()}
   else if(k==='+'||k==='='){changeSize(1)}
   else if(k==='-'||k==='_'){changeSize(-1)}
   else if(k==='f'||k==='F'){if(!fakeFull)toggleFull()}
-  else if(k==='t'||k==='T'){sideOpen()?closeSide():openSide()}
+  else if(k==='t'||k==='T'){if(!isFull())sideOpen()?closeSide():openSide()}
 }
 document.addEventListener('keydown',onKey);
 
@@ -950,7 +1005,7 @@ function pokeUI(){
   uiT=setTimeout(()=>{
     if($('#reader').hidden)return;
     const hover=matchMedia('(hover:hover)').matches&&($('#bottombar').matches(':hover')||$('#topbar').matches(':hover')); // 触屏的 :hover 会一直粘着，不能算
-    if(popOpen()||sideOpen()||findOpen()||hover||uiHeld)pokeUI();else document.body.classList.remove('ui'); // 还在用就接着等
+    if(covering()||hover||uiHeld)pokeUI();else document.body.classList.remove('ui'); // 还在用就接着等
   },3000);
 }
 /* 工具栏显示着的时候，屏幕上任何触摸都算“有动静”，重新计 3 秒；手指按住不放（如拖进度条）期间不收 */
@@ -982,17 +1037,290 @@ function tocIndex(){
   const m=main.tocPos||(main.tocPos=new Map(book.toc.filter(e=>e.ci===main.ci).map(e=>[e,e.frag?pageOfFrag(main,e.frag):0])));
   return pickToc(cur.ci,cur.page,e=>m.get(e)??0);
 }
+let lastToc=-1;
 function updateUI(){
   if(!book)return;
   const pr=overall();
   const seek=$('#seek');seek.value=Math.round(pr*1000);seek.style.setProperty('--p',(pr*100)+'%');
-  const idx=tocIndex();
+  const idx=S.roll?rollIdx():tocIndex();
   $('#pgL').textContent=idx<0?book.title:book.toc[idx].title;
-  $('#pgR').textContent=`本章第 ${cur.page+1} / ${cur.pages} 页 · ${Math.round(pr*100)}%`;
+  $('#pgR').textContent=S.roll?`全书 ${Math.round(pr*100)}%`:`第 ${cur.page+1} / ${cur.pages} 页 · 全书 ${Math.round(pr*100)}%`;
+  updateEst();
   $('#prev').disabled=cur.ci===0&&cur.page===0;
   $('#next').disabled=cur.ci===book.chapters.length-1&&cur.page>=cur.pages-1;
   [...$('#toc').children].forEach((b,i)=>b.classList.toggle('cur',i===idx));
+  if(idx!==lastToc){lastToc=idx;if(sideOpen())tocFollow(false)}
 }
+/* ---------- 滚动模式 ----------
+   一章（目录里的一整章，可能跨几个文件）排成一长条上下滚。iframe 撑到内容高度，自己不滚、不接触摸，由外层 #roll 原生滚动。
+   位置用 cur.page = 字符位置、cur.pages = 该文件总字数 记录，进度保存和进度条照旧可用。 */
+const rollEl=$('#roll'),rollFrame=rollEl.querySelector('iframe'),rollDoc=()=>rollFrame.contentDocument;
+let segs=[],span=null,rollT=0;
+const INK=/[^\s\u0001]/;
+/* 纯文本里第 off 个字符对应的节点和节点内位置 */
+function pointAt(ix,off){
+  for(const {node,start} of ix.nodes)if(off<start+node.data.length)return [node,Math.max(0,off-start)];
+  return null;
+}
+/* 删掉一段里 off 之前（head）或之后的内容：同一个文件里有好几章时只留本章 */
+function cutSeg(doc,seg,off,head){
+  const x=pointAt(textIndex(seg),off);if(!x)return;
+  const r=doc.createRange();
+  if(head){r.setStart(seg,0);r.setEnd(x[0],x[1])}else{r.setStart(x[0],x[1]);r.setEnd(seg,seg.childNodes.length)}
+  r.deleteContents();
+  for(let el=r.startContainer;el&&el!==seg;){const up=el.parentNode;if(el.nodeType===1&&!el.textContent.trim()&&!el.querySelector('img,svg'))el.remove();el=up}
+}
+async function targetOffset(ci,t){
+  const d=await chapterText(book,ci);
+  if(t.off!=null)return t.off;
+  if(t.frac!=null)return Math.floor(t.frac*d.text.length);
+  if(t.end)return Math.max(0,d.text.length-1);
+  if(t.hit){const m=[...d.text.matchAll(findRe(t.hit.q))][t.hit.k];return m?m.index:0}
+  if(!t.frag)return 0;
+  return d.pos[t.frag]??textIndex(await book.textRoot(ci),new Set([t.frag])).pos[t.frag]??0;
+}
+async function rollShow(ci,target,my){
+  const b=book,stale=()=>my!==tok||book!==b;
+  try{
+    const off=await targetOffset(ci,target);
+    let [s,t]=await chapterSpan(b,ci,off);
+    let last=Math.min(t[0],b.chapters.length-1);
+    if(last>s[0]&&t[1]!==Infinity&&!INK.test((await chapterText(b,last)).text.slice(0,t[1])))last--; // 下一章从这个文件开头起
+    if(last-s[0]>30){s=[ci,0];t=[ci,Infinity];last=ci}                                              // 目录太稀：一次只排一个文件
+    const datas=[];for(let i=s[0];i<=last;i++)datas.push(await b.load(i));
+    const texts=[];for(let i=s[0];i<=last;i++)texts.push((await chapterText(b,i)).text);
+    if(stale())return;
+    const doc=rollDoc();
+    doc.open();doc.write('<!doctype html><html><head><meta charset="utf-8"><style id="bk"></style><style id="us"></style></head><body></body></html>');doc.close();
+    doc.getElementById('bk').textContent=[...new Set(datas.map(d=>d.css||''))].join('\n');
+    segs=datas.map((data,n)=>{
+      const i=s[0]+n,el=doc.createElement('div');let base=0;
+      if(data.node){for(const c of [...data.node.childNodes])el.appendChild(doc.importNode(c,true));if(data.node.id)el.id=data.node.id}
+      else el.innerHTML=data.html;
+      doc.body.appendChild(el);
+      if(b.marks&&b.marks[i])addMarks(doc,b.marks[i],el);
+      if(i===t[0]&&t[1]<texts[n].length)cutSeg(doc,el,t[1],false);
+      if(i===s[0]&&INK.test(texts[n].slice(0,s[1]))){cutSeg(doc,el,s[1],true);base=s[1]}
+      return {ci:i,el,base,len:texts[n].length};
+    });
+    span=[s,t];cur.ci=ci;cur.goal=target;shown=true;pageSeen=null;main.ci=alt.ci=-1;
+    $('#rollPrev').hidden=s[0]===0&&s[1]===0;
+    $('#rollNext').hidden=t[0]>=b.chapters.length-1&&t[1]===Infinity;
+    const seg=segs.find(x=>x.ci===ci);
+    if(target.hit){ // 只保留了本章时，要扣掉前面被删掉部分里的匹配数
+      const cut=seg.base?[...(await chapterText(b,ci)).text.slice(0,seg.base).matchAll(findRe(target.hit.q))].length:0;
+      markHit(doc,{q:target.hit.q,k:target.hit.k-cut},seg.el);
+    }
+    rollLayout();
+    const place=()=>{
+      const m=target.hit&&doc.querySelector('mark.hit');
+      let y=m?m.getBoundingClientRect().top-rollEl.clientHeight*.3:rollY(ci,off);
+      if(!m&&!INK.test(texts[ci-s[0]].slice(seg.base,off))&&ci===s[0])y=null; // 章首：停在最上面
+      rollEl.scrollTop=y==null?0:Math.max(0,y+rollFrame.offsetTop-(m?0:parseFloat(getComputedStyle(rollEl).paddingTop)));
+    };
+    place();rollSync(off);
+    const at=rollEl.scrollTop;
+    await settle(doc,8000);                          // 图片、字体到位后高度会变
+    if(stale())return;
+    rollLayout();if(Math.abs(rollEl.scrollTop-at)<4){place();rollSync(off)}
+  }catch(e){console.error(e);if(!stale())toast('章节读取失败：'+e.message)}
+}
+function rollLayout(){
+  const doc=rollDoc(),m=metrics();
+  rollFrame.style.width=m.W+'px';
+  doc.getElementById('us').textContent=userCSS(m)+`
+html{width:${m.W}px!important;height:auto!important}
+body{display:flow-root!important;width:${m.W}px!important;height:auto!important;column-count:auto!important;column-width:auto!important}`;
+  rollFrame.style.height=Math.ceil(doc.body.getBoundingClientRect().height)+2+'px';
+}
+/* 某个字符在滚动内容里的纵坐标（相对 iframe 顶部） */
+function rollY(ci,off){
+  const seg=segs.find(x=>x.ci===ci);if(!seg)return 0;
+  const ix=textIndex(seg.el),q=rollDoc().createRange();
+  for(let i=Math.max(0,off-seg.base);i<ix.text.length;i++){
+    const x=pointAt(ix,i);if(!x)break;
+    q.setStart(x[0],x[1]);q.setEnd(x[0],Math.min(x[0].data.length,x[1]+1));
+    const r=q.getClientRects()[0];if(r&&r.width)return r.top;
+  }
+  return seg.el.getBoundingClientRect().top;
+}
+/* 纵坐标 y 处（及以下）第一个字：返回第几段、在本段纯文本里的位置 */
+function rollAt(y){
+  const q=rollDoc().createRange();
+  for(let n=0;n<segs.length;n++){
+    const seg=segs[n];if(seg.el.getBoundingClientRect().bottom<=y)continue;
+    const ix=textIndex(seg.el);
+    for(const {node,start} of ix.nodes){
+      if(!/\S/.test(node.data))continue;
+      q.selectNodeContents(node);const rs=q.getClientRects();if(!rs.length||rs[rs.length-1].bottom<=y)continue;
+      let lo=0,hi=node.data.length-1;
+      while(lo<hi){
+        const m=(lo+hi)>>1;let below=true;
+        for(let i=m;i<node.data.length;i++){q.setStart(node,i);q.setEnd(node,i+1);const r=q.getClientRects()[0];if(r&&r.width){below=r.bottom>y;break}}
+        below?hi=m:lo=m+1;
+      }
+      return {n,off:start+lo,ix};
+    }
+  }
+  return null;
+}
+const rollTop=()=>rollEl.scrollTop+parseFloat(getComputedStyle(rollEl).paddingTop)-rollFrame.offsetTop;
+/* 滚动后记录位置；given：刚跳转过来时直接用目标位置 */
+function rollSync(given){
+  if(!S.roll||!segs.length||!book)return;
+  let seg=segs.find(x=>x.ci===cur.ci)||segs[0],off=given;
+  if(off==null){
+    const p=rollAt(rollTop()+4);
+    if(p){seg=segs[p.n];off=seg.base+p.off}else off=seg.base;
+    cur.goal={off};
+  }
+  cur.ci=seg.ci;cur.page=Math.min(off,Math.max(0,seg.len-1));cur.pages=Math.max(1,seg.len);
+  updateUI();savePos();
+}
+function rollIdx(){
+  if(cur.goal&&cur.goal.toc!=null)return cur.goal.toc;
+  const d=book.texts&&book.texts[cur.ci];
+  return pickToc(cur.ci,cur.page,e=>d&&e.frag?d.pos[e.frag]??0:0);
+}
+/* 本章百分比按屏幕底部读到哪里算 */
+function rollEst(){
+  if(!segs.length){setEst('');return}
+  const end=rollEl.scrollTop+rollEl.clientHeight>=rollEl.scrollHeight-130;
+  const p=end?null:rollAt(rollEl.scrollTop+rollEl.clientHeight-rollFrame.offsetTop-40);
+  let total=0,read=0;
+  segs.forEach((seg,n)=>{
+    const text=p&&p.n===n?p.ix.text:textIndex(seg.el).text,all=stdSec(text);total+=all;
+    if(!p||n<p.n)read+=all;else if(n===p.n)read+=stdSec(text.slice(0,p.off));
+  });
+  showEst(total,read);
+}
+function rollFit(){
+  if(!segs.length)return;
+  const off=cur.goal&&cur.goal.off!=null?cur.goal.off:cur.page,top=rollEl.scrollTop<5;
+  rollLayout();
+  rollEl.scrollTop=top?0:Math.max(0,rollY(cur.ci,off)+rollFrame.offsetTop-parseFloat(getComputedStyle(rollEl).paddingTop));
+  rollSync(off);
+}
+rollEl.addEventListener('scroll',()=>{
+  if(rollT)return;
+  rollT=setTimeout(()=>{rollT=0;rollSync()},150);
+},{passive:true});
+rollEl.addEventListener('mousemove',()=>pokeUI());
+rollEl.addEventListener('click',e=>{
+  if(e.target.closest('button'))return;
+  const r=rollFrame.getBoundingClientRect(),el=rollDoc().elementFromPoint(e.clientX-r.left,e.clientY-r.top),a=el&&el.closest&&el.closest('a[href]');
+  if(a){const seg=segs.find(x=>x.el.contains(a));if(seg)cur.ci=seg.ci;followLink(a);return}
+  if(popOpen()){closePop();return}
+  tapPage();
+});
+$('#rollNext').onclick=()=>{if(span)showChapter(span[1][0],{off:span[1][1]===Infinity?0:span[1][1]})};
+$('#rollPrev').onclick=async()=>{
+  if(!span)return;
+  let [ci,off]=span[0];
+  if(!INK.test((await chapterText(book,ci)).text.slice(0,off))){ci--;off=Infinity}
+  if(ci<0)return;
+  const len=(await chapterText(book,ci)).text.length,[s]=await chapterSpan(book,ci,Math.min(off,len)-1);
+  showChapter(s[0],{off:s[1]});
+};
+function syncRoll(){$('#rollBtn').classList.toggle('on',!!S.roll);document.body.classList.toggle('rolling',!!S.roll);rollEl.hidden=!S.roll}
+$('#rollBtn').onclick=()=>{
+  if(!book||!shown||turning)return;
+  let off=null;
+  if(!S.roll){                                      // 进入：记住当前页第一个字
+    const at=firstVisible(),x=at&&at.i!=null&&textIndex(main.doc.body).nodes.find(n=>n.node===at.n);
+    off=x?x.start+at.i:null;
+  }else off=cur.page;
+  const frac=cur.page/cur.pages;
+  S.roll=!S.roll;saveSettings();syncRoll();main.ci=alt.ci=-1;segs=[];
+  showChapter(cur.ci,off==null?{frac}:{off});
+  toast(S.roll?'滚动模式：上下滑动阅读本章':'已回到翻页模式',2400);
+};
+syncRoll();
+
+/* ---------- 本章进度与预计阅读时间 ----------
+   时间 = 中文字数 ÷ 400 字/分 + 英文词数 ÷ 238 词/分，再乘上个人系数（按实际翻页用时学出来的，和 Kindle 思路相同）。
+   238 词/分是英文默读的荟萃分析均值 (Brysbaert 2019)；中文没有同样可靠的数字，取常见范围 300–500 的中间值。 */
+const CPM=400,WPM=238;
+const RE_CJK=/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/g,RE_WORD=/[A-Za-z0-9\u00c0-\u024f]+(?:['’.,\-][A-Za-z0-9\u00c0-\u024f]+)*/g;
+const stdSec=s=>(s.match(RE_CJK)||[]).length*60/CPM+(s.replace(/\u00ad/g,'').replace(RE_CJK,' ').match(RE_WORD)||[]).length*60/WPM;
+/* 个人系数：实际用时 ÷ 标准用时。先垫 5 分钟的“标准读者”，数据少时不会大起大落；只保留大约最近 1 小时 */
+const paceData=()=>lsGet('pace',{e:0,a:0});
+const paceK=()=>{const p=paceData();return Math.max(.3,Math.min(3,(p.a+300)/(p.e+300)))};
+let pageSeen=null,estTok=0;
+function learnPace(now){
+  const l=pageSeen;pageSeen=now;
+  if(!l||l.b!==now.b)return;
+  const forward=(now.ci===l.ci&&now.page===l.page+1)||(now.ci===l.ci+1&&now.page===0&&l.page===l.pages-1);
+  if(!forward)return;
+  const dt=(now.t-l.t)/1000,r=dt/(l.sec*paceK());
+  if(l.sec<10||dt<4||dt>300||r<.25||r>4)return;   // 随手翻过去、或放下没看：不算
+  const p=paceData();p.e+=l.sec;p.a+=dt;
+  if(p.e>3600){p.a*=3600/p.e;p.e=3600}
+  lsSet('pace',p);
+}
+document.addEventListener('visibilitychange',()=>{pageSeen=null});
+/* 第 k 页（0 = 当前页，1 = 下一页）开头的第一个字在本章纯文本里的位置 */
+function offsetOfPage(ix,k){
+  const q=main.doc.createRange(),col=r=>Math.floor((r.left+cur.g/2)/cur.step);
+  for(const {node,start} of ix.nodes){
+    if(!/\S/.test(node.data))continue;
+    q.selectNodeContents(node);const rs=q.getClientRects();if(!rs.length||col(rs[rs.length-1])<k)continue;
+    let lo=0,hi=node.data.length-1;
+    while(lo<hi){
+      const m=(lo+hi)>>1;let c=1e9;
+      for(let i=m;i<node.data.length;i++){q.setStart(node,i);q.setEnd(node,i+1);const r=q.getClientRects()[0];if(r&&r.width){c=col(r);break}}
+      c>=k?hi=m:lo=m+1;
+    }
+    return start+lo;
+  }
+  return ix.text.length;
+}
+/* 目录里算作“一章”的条目：最外层的，或标题本身写着第几章的；小节并入所在的章 */
+const isChapter=e=>e.depth===0||/^\s*(第\s*[0-9一二三四五六七八九十百零〇两]+\s*章|chapter\s+[0-9ivxl]+)/i.test(e.title);
+/* 当前位置所在章的起点和终点，[文件序号, 字符位置] */
+async function chapterSpan(b,ci,off){
+  const lt=(x,y)=>x[0]<y[0]||(x[0]===y[0]&&x[1]<y[1]);
+  if(!b.toc.length)return [[ci,0],[ci,Infinity]];
+  const list=b.toc.filter(isChapter),at=async e=>[e.ci,e.frag?(await chapterText(b,e.ci)).pos[e.frag]??0:0];
+  let before=-1,after=Infinity;                     // 当前文件前后最近的、有章节起点的文件
+  for(const e of list){if(e.ci<ci&&e.ci>before)before=e.ci;if(e.ci>ci&&e.ci<after)after=e.ci}
+  let s=[0,0],t=[b.chapters.length-1,Infinity];
+  for(const e of list){
+    if(e.ci!==ci&&e.ci!==before&&e.ci!==after)continue;
+    const p=await at(e);
+    if(lt([ci,off],p)){if(lt(p,t))t=p}else if(lt(s,p))s=p;
+  }
+  return [s,t];
+}
+const minutes=sec=>{const m=Math.ceil(sec/60-1e-6);return m<60?`${m} 分钟`:`${Math.floor(m/60)} 小时${m%60?` ${m%60} 分钟`:''}`};
+function setEst(t){$('#foot').textContent=t;$('#estBar').textContent=t}
+function showEst(total,read){
+  if(!total){setEst('');return}
+  const done=Math.min(1,read/total),all=total*paceK(),left=all*(1-done);
+  setEst(`本章 ${Math.floor(done*100+1e-6)}% · 全章约 ${minutes(all)} · ${left<1?'本章读完':`还剩约 ${minutes(left)}`}`);
+}
+async function updateEst(){
+  const my=++estTok,b=book;
+  if(!shown){setEst('');return}
+  if(S.roll){rollEst();return}
+  const ci=cur.ci,page=cur.page,pages=cur.pages,now=performance.now();
+  try{
+    const ix=textIndex(main.doc.body);
+    const head=offsetOfPage(ix,0),end=page>=pages-1?ix.text.length:offsetOfPage(ix,1);
+    if(!pageSeen||pageSeen.ci!==ci||pageSeen.page!==page||pageSeen.b!==b)learnPace({b,ci,page,pages,t:now,sec:stdSec(ix.text.slice(head,end))});
+    const [s,t]=await chapterSpan(b,ci,Math.max(head,end-1));
+    let total=0,read=0;
+    for(let i=s[0];i<=t[0];i++){
+      const text=i===ci?ix.text:(await chapterText(b,i)).text;
+      const from=i===s[0]?s[1]:0,to=Math.min(text.length,i===t[0]?t[1]:text.length);
+      const n=stdSec(text.slice(from,to));total+=n;
+      if(i<ci)read+=n;else if(i===ci)read+=stdSec(text.slice(from,Math.max(from,Math.min(end,to))));
+    }
+    if(my!==estTok||book!==b)return;
+    showEst(total,read);
+  }catch(e){console.warn('阅读时间估算失败',e);if(my===estTok)setEst('')}
+}
+
 function savePos(){
   if(!book)return;
   lsSet('pos:'+bookId,{ci:cur.ci,frac:cur.page/cur.pages});
@@ -1095,15 +1423,15 @@ function outOfOrder(b,toc,i){
   const me=at(toc[i]);return (i>0&&lt(me,at(toc[i-1])))||(i<toc.length-1&&lt(at(toc[i+1]),me));
 }
 /* 校正过的条目在原书里没有锚点，排版时补一个 */
-function addMarks(doc,marks){
-  const {nodes}=textIndex(doc.body);
+function addMarks(doc,marks,root=doc.body){
+  const {nodes}=textIndex(root);
   for(const {id,off} of marks){
     const x=nodes.find(n=>off>=n.start&&off<n.start+n.node.data.length);if(!x)continue;
     const a=doc.createElement('span');a.id=id;x.node.parentNode.insertBefore(a,x.node);
   }
 }
-function markHit(doc,{q,k}){
-  const ix=textIndex(doc.body),m=[...ix.text.matchAll(findRe(q))][k];if(!m)return;
+function markHit(doc,{q,k},root=doc.body){
+  const ix=textIndex(root),m=[...ix.text.matchAll(findRe(q))][k];if(!m)return;
   const a=m.index,b=a+m[0].length;
   for(const {node,start} of ix.nodes){
     const s=Math.max(a-start,0),e=Math.min(b-start,node.data.length);if(s>=e)continue;
@@ -1160,25 +1488,44 @@ $('#findList').onclick=e=>{
 };
 const findOpen=()=>!$('#find').hidden;
 function openFind(){
-  if(isFull())return;closeSide();closePop();
-  $('#find').hidden=false;$('#findBtn').classList.add('on');$('#scrim').hidden=false;pokeUI();
+  if(isFull())return;dropSide();closePop();
+  $('#find').hidden=false;$('#findBtn').classList.add('on');syncScrim();pokeUI();
   if(!HAS_TOUCH||!findHits.length){$('#findQ').focus();$('#findQ').select()} // iPad 上回来看结果时不弹键盘
 }
-function closeFind(){$('#find').hidden=true;$('#findBtn').classList.remove('on');$('#findQ').blur();if(!sideOpen()&&!popOpen())$('#scrim').hidden=true}
+function closeFind(){$('#find').hidden=true;$('#findBtn').classList.remove('on');$('#findQ').blur();syncScrim()}
 $('#findBtn').onclick=()=>findOpen()?closeFind():openFind();
 if(window.visualViewport){const f=()=>document.documentElement.style.setProperty('--vvh',visualViewport.height+'px');visualViewport.addEventListener('resize',f);f()} // 键盘弹出时列表不被挡住
 
 /* 侧栏 / 弹层 */
 const sideOpen=()=>$('#side').classList.contains('open');
 const popOpen=()=>!$('#pop').hidden;
-function openSide(){if(isFull())return;closePop();closeFind();$('#side').classList.add('open');$('#scrim').hidden=false;$('#tocBtn').classList.add('on');
-  const c=$('#toc .cur');if(c)c.scrollIntoView({block:'center'})}
-function closeSide(){$('#side').classList.remove('open');$('#scrim').hidden=true;$('#tocBtn').classList.remove('on')}
-function openPop(){if(isFull())return;closeSide();closeFind();$('#pop').hidden=false;$('#aaBtn').classList.add('on');$('#scrim').hidden=false}
-function closePop(){$('#pop').hidden=true;$('#aaBtn').classList.remove('on');if(!sideOpen())$('#scrim').hidden=true}
+/* 目录：iPad / 电脑上点开后常驻，点章节、点屏幕、翻页都不收，只有按钮（或 T / Esc 键）能收；
+   手机屏幕太窄，目录会盖住正文，仍是选完就收 */
+const wideMQ=matchMedia('(min-width:700px)'),sidePinned=()=>sideOpen()&&wideMQ.matches;
+const covering=()=>popOpen()||findOpen()||(sideOpen()&&!wideMQ.matches); // 有浮层盖在书页上
+function syncScrim(){$('#scrim').hidden=!covering()}
+function setSide(open){
+  const was=document.body.classList.contains('sided');
+  $('#side').classList.toggle('open',open);$('#tocBtn').classList.toggle('on',open);
+  document.body.classList.toggle('sided',sidePinned());syncScrim();
+  if(was!==sidePinned())relayout();
+}
+function openSide(){if(isFull())return;closePop();closeFind();setSide(true);tocFollow(true)}
+function closeSide(){if(sideOpen())setSide(false)}
+const dropSide=()=>{if(!sidePinned())closeSide()};  // 常驻时不收
+wideMQ.addEventListener('change',()=>{if(sideOpen())setSide(true)});
+/* 目录列表跟着当前章节滚动；center=false 时已经看得见就不动 */
+function tocFollow(center){
+  const c=$('#toc .cur'),box=$('#toc');if(!c)return;
+  const a=c.getBoundingClientRect(),b=box.getBoundingClientRect();
+  if(center||a.top<b.top||a.bottom>b.bottom)box.scrollTop+=a.top-b.top-(b.height-a.height)/2;
+}
+$('#sideX').onclick=closeSide;
+function openPop(){if(isFull())return;dropSide();closeFind();$('#pop').hidden=false;$('#aaBtn').classList.add('on');syncScrim()}
+function closePop(){$('#pop').hidden=true;$('#aaBtn').classList.remove('on');syncScrim()}
 $('#tocBtn').onclick=()=>sideOpen()?closeSide():openSide();
 $('#aaBtn').onclick=()=>popOpen()?closePop():openPop();
-$('#scrim').onclick=()=>{closeSide();closePop();closeFind()};
+$('#scrim').onclick=()=>{dropSide();closePop();closeFind()};
 $('#backBtn').onclick=closeBook;
 /* iPad 上不用 Safari 的系统全屏：它的“下滑退出”和“正在键入”弹窗是防钓鱼设计，网页无法关闭（WebKit bug 264215）。
    改用页面内全屏，只有左上角的叉号能退出 */
@@ -1210,7 +1557,7 @@ syncFinger();
 function onFullChange(){
   $('#fsBtn').classList.toggle('on',!!isFull());
   document.body.classList.toggle('fs',!!isFull());$('#fsX').hidden=!fakeFull;
-  if(isFull()){closeSide();closePop();closeFind();document.body.classList.remove('ui')}else pokeUI();
+  if(isFull()){dropSide();closePop();closeFind();document.body.classList.remove('ui')}else pokeUI();
   $('#fsBtn').innerHTML=isFull()?'<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   setTimeout(relayout,150);
 }
@@ -1221,7 +1568,7 @@ function buildToc(){
   book.toc.forEach((e,i)=>{
     const b=document.createElement('button');b.textContent=e.title;b.style.paddingLeft=(12+e.depth*16)+'px';
     if(e.depth>0)b.style.fontSize='13px';
-    b.onclick=()=>{closeSide();goTo(e.ci,e.frag,i)};
+    b.onclick=()=>{dropSide();goTo(e.ci,e.frag,i)};
     box.append(b);
   });
 }
@@ -1249,10 +1596,13 @@ function syncPop(){
   saveSettings();
 }
 function changeSize(d){S.size=Math.max(12,Math.min(44,S.size+d*2));syncPop();relayout()}
-function relayout(){
-  if(!book||$('#reader').hidden)return;
-  if(turning){schedRecalc();return}               // 翻页动画中先等等，不能丢
-  const frac=cur.page/cur.pages;applyLayout();alt.ci=-1;scheduleAlt();
+/* settling：图片 / 字体刚加载完的重排，沿用原目标；其余（开关目录、改字号、转屏）先记住当前页第一个字 */
+function relayout(settling=false){
+  if(!book||!shown||$('#reader').hidden)return;
+  if(S.roll){rollFit();return}
+  if(turning){schedRecalc(settling);return}               // 翻页动画中先等等，不能丢
+  if(!settling&&(!cur.goal||cur.goal.frac!=null||cur.goal.end)){const at=firstVisible();if(at)cur.goal={at}}
+  const frac=cur.page/cur.pages;pageSeen=null;applyLayout();alt.ci=-1;scheduleAlt();
   setPage(goalPage()??Math.floor(frac*cur.pages+1e-6));
 }
 let rsT=0;
@@ -1273,7 +1623,7 @@ async function parseBuffer(buf){
   throw new Error('无法识别的文件格式，仅支持 EPUB / MOBI / AZW');
 }
 async function openBook(b,id){
-  main.ci=alt.ci=-1;cur.goal=null;                // 换书：上一本的页面不能当成同一章复用
+  shown=false;pageSeen=null;setEst('');main.ci=alt.ci=-1;cur.goal=null;                // 换书：上一本的页面不能当成同一章复用
   book=b;bookId=id;totalSize=b.chapters.reduce((s,c)=>s+c.size,0)||1;
   $('#library').hidden=true;$('#reader').hidden=false;
   $('#ttl').innerHTML=esc(b.title)+(b.author?`<small>${esc(b.author)}</small>`:'');
