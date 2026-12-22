@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="图书">
 <title>图书</title>
 <style>
 :root{--accent:#0a84ff;--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif}
@@ -50,9 +53,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .pgw iframe{position:absolute;border:0;background:transparent}
 #stage{touch-action:none}
 body.finger .bar{touch-action:none}              /* 手指模式：工具栏上也能左右滑 */
+/* 手指模式的透明触摸层：iPad Safari 不会把 sandbox iframe 里的触摸事件交给父页面，所以在书页上面盖一层来接手势 */
+#touch{position:absolute;inset:0;z-index:8;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transform:translateZ(0)}
 #flap{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;display:none;background:var(--bg)}
 #flap.next{background:linear-gradient(to right,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:-2px 0 14px rgba(0,0,0,.16),10px 0 30px rgba(0,0,0,.3)}
 #flap.prev{background:linear-gradient(to left,rgba(0,0,0,.02),rgba(0,0,0,.22)),var(--bg);box-shadow:2px 0 14px rgba(0,0,0,.16),-10px 0 30px rgba(0,0,0,.3)}
+/* 夜间主题底色纯黑，纸背要提亮才看得出在翻页 */
+body[data-theme=night] #flap.next{background:linear-gradient(to right,#3a3a3d,#141416);box-shadow:-1px 0 0 #4a4a4e,10px 0 30px rgba(255,255,255,.1)}
+body[data-theme=night] #flap.prev{background:linear-gradient(to left,#3a3a3d,#141416);box-shadow:1px 0 0 #4a4a4e,-10px 0 30px rgba(255,255,255,.1)}
 @media(hover:none){.nav{display:none}}
 body.fs .bar,body.fs .nav,body.fs #side,body.fs #pop,body.fs #scrim{display:none!important}
 .bar{position:absolute;left:0;right:0;z-index:20;display:flex;align-items:center;padding:0 14px;background:var(--chrome);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);transition:opacity .25s,transform .25s}
@@ -142,6 +150,7 @@ body:not(.ui) #bottombar{opacity:0;transform:translateY(100%);pointer-events:non
     <div class="pgw main" id="vA"><iframe sandbox="allow-same-origin" title="book"></iframe></div>
     <div class="pgw alt" id="vB"><iframe sandbox="allow-same-origin" title="book"></iframe></div>
     <div id="flap"></div>
+    <div id="touch" hidden></div>
     <button class="nav l" id="prev" aria-label="上一页">‹</button>
     <button class="nav r" id="next" aria-label="下一页">›</button>
   </div>
@@ -537,6 +546,7 @@ document.body.dataset.theme=S.theme;
  *  阅读器
  * ============================================================ */
 const stage=$('#stage');
+const HAS_TOUCH=navigator.maxTouchPoints>0||'ontouchstart' in window;
 class View{constructor(w){this.wrap=w;this.frame=w.querySelector('iframe');this.ci=-1;this.pages=1}get doc(){return this.frame.contentDocument}}
 let main=new View($('#vA')),alt=new View($('#vB'));
 let book=null,bookId=null,cur={ci:0,page:0,pages:1,step:1,W:600,H:600,g:40},tok=0,totalSize=1,turning=false;
@@ -623,7 +633,12 @@ function fillView(v,ci,data){
   else doc.body.innerHTML=data.html;
   v.ci=ci;attachDoc(v);
 }
-const settleImages=doc=>Promise.race([Promise.all([...doc.images].filter(i=>!i.complete).map(i=>new Promise(r=>{i.onload=i.onerror=r}))),sleep(800)]);
+// iPad Safari 里 iframe 内的 load 事件传不到这里，所以轮询 complete
+async function settleImages(doc,max=800){
+  const imgs=[...doc.images].filter(i=>!i.complete);if(!imgs.length)return false;
+  for(const t0=performance.now();performance.now()-t0<max&&imgs.some(i=>!i.complete);)await sleep(30);
+  return true;
+}
 let altJob=Promise.resolve();
 function ensureAlt(ci){
   altJob=altJob.then(async()=>{
@@ -651,7 +666,7 @@ async function showChapter(ci,target={}){
   else if(target.frag)p=pageOfFrag(target.frag);
   setPage(p);
   const doc=main.doc;
-  doc.querySelectorAll('img').forEach(im=>{if(!im.complete)im.addEventListener('load',schedRecalc,{once:true})});
+  settleImages(doc,8000).then(waited=>{if(waited&&my===tok)schedRecalc()});
   if(doc.fonts&&doc.fonts.ready)doc.fonts.ready.then(schedRecalc);
   alt.ci=-1;scheduleAlt();
 }
@@ -699,10 +714,12 @@ function endCurl(commit,t){
     updateUI();savePos();scheduleAlt();
   }
 }
+let hurry=false;                                 // 连续快滑时，让上一页的动画立刻收尾
 function animateCurl(dir,from,to,ms){
+  hurry=false;
   return new Promise(res=>{
     const t0=performance.now(),ease=x=>1-Math.pow(1-x,3);
-    const step=now=>{const k=Math.min(1,(now-t0)/ms);curl(dir,from+(to-from)*ease(k));k<1?requestAnimationFrame(step):res()};
+    const step=now=>{const k=hurry?1:Math.min(1,(now-t0)/ms);curl(dir,from+(to-from)*ease(k));k<1?requestAnimationFrame(step):res()};
     requestAnimationFrame(step);
   });
 }
@@ -721,12 +738,16 @@ $('#next').onclick=nextPage;$('#prev').onclick=prevPage;
 /* ---------- 触屏手势（iPad / 手机）：点左右半边翻页，拖动跟手卷页 ---------- */
 let g=null;
 function pdown(e,v){
-  if(e.pointerType==='mouse'||turning||!book)return;
+  if(e.pointerType==='mouse'||!book)return;
+  const swipe=S.finger&&e.pointerType==='touch'; // 手指模式：任意位置、只看左右方向
+  if(swipe){
+    if(g){if(!e.isPrimary)return;pend({pointerId:g.id},true)} // 第二根手指忽略；上次没收到抬手则先复位
+    if(turning)hurry=true;
+  }else if(turning)return;
   const pen=e.pointerType==='pen';
   if(pen&&S.penOff)return;                       // 禁用 Pencil：完全不响应
   const off=v?v.frame.getBoundingClientRect().left:0;
   let corner=0;
-  const swipe=S.finger&&e.pointerType==='touch'; // 手指模式：任意位置、只看左右方向
   const noTap=!!(e.target.closest&&e.target.closest('.bar,.nav')); // 按钮上只认滑动，点击交给按钮本身
   if(pen){                                       // Pencil 只能抓页角翻页
     const P=stage.clientWidth,H=stage.clientHeight,cs=Math.max(110,Math.min(P,H)*.16),x=e.clientX+off,y=e.clientY;
@@ -743,7 +764,7 @@ function pmove(e){
   if(Math.hypot(dx,dy)>12)g.moved=true;
   if(!g.dir){
     const ok=g.swipe?Math.abs(dx)>16:g.pen?(Math.abs(dx)>10&&(dx<0)===(g.corner>0)):(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.2);
-    if(ok){
+    if(ok&&!turning){
       const m=g;m.dir=dx<0?1:-1;turning=true;
       prepare(m.dir).then(t=>{
         if(!t){m.dead=true;if(m.released)turning=false;return}
@@ -759,8 +780,13 @@ function pmove(e){
 function pend(e,cancel){
   if(!g||e.pointerId!==g.id)return;
   const m=g;g=null;
+  if(m.swipe&&!cancel)m.dx=e.clientX+m.off-m.sx;
   if(!m.dir){
-    if(!cancel&&!m.pen&&!m.isLink&&!m.noTap&&!m.moved&&performance.now()-m.t<600)tapZone(m.sx);
+    if(m.swipe&&!cancel&&Math.abs(m.dx)>30){flick(m.dx<0?1:-1);return} // 滑得太快、还没来得及跟手
+    if(!cancel&&!m.pen&&!m.isLink&&!m.noTap&&!m.moved&&performance.now()-m.t<600){
+      const a=m.swipe&&linkAt(m.sx,m.sy);
+      if(a)followLink(a.getAttribute('href'));else tapZone(m.sx);
+    }
     return;
   }
   m.released=true;
@@ -773,16 +799,37 @@ async function finishDrag(m){
   catch(e){console.error(e);endCurl(false)}
   finally{turning=false}
 }
+async function flick(dir){
+  for(let i=0;turning&&i<40;i++){hurry=true;await sleep(16)}
+  turn(dir);
+}
+/* 触摸层挡住了正文，点链接时自己去正文里找 */
+function linkAt(x,y){
+  const r=main.frame.getBoundingClientRect(),el=main.doc.elementFromPoint(x-r.left,y-r.top);
+  return el&&el.closest?el.closest('a[href]'):null;
+}
+function followLink(href){
+  if(href==null)return;
+  const r=book.resolveLink(cur.ci,href);
+  if(r&&r.ext)window.open(r.ext,'_blank','noopener');
+  else if(r){r.ci===cur.ci&&r.frag?setPage(pageOfFrag(r.frag)):goTo(r.ci,r.frag)}
+}
 function tapZone(x){
   if(popOpen()){closePop();return}
   if(sideOpen()){closeSide();return}
   const w=stage.clientWidth;
-  if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else if(!isFull())document.body.classList.toggle('ui');
+  if(x<w*.4)prevPage();else if(x>w*.6)nextPage();else if(fakeFull)toggleFull();else if(!isFull())document.body.classList.toggle('ui');
 }
 stage.addEventListener('pointerdown',e=>{if(!e.target.closest('.nav')||(S.finger&&e.pointerType==='touch'))pdown(e,null)});
 stage.addEventListener('pointermove',pmove);
 stage.addEventListener('pointerup',e=>pend(e,false));
 stage.addEventListener('pointercancel',e=>pend(e,true));
+/* 触摸层：拦掉 Safari 自带的滚动 / 选字 / 放大镜 / 全屏下滑退出，手势全部归翻页（启用中的 Pencil 除外） */
+const touchLayer=$('#touch');
+touchLayer.addEventListener('touchstart',e=>{const t=e.changedTouches[0];if(!(t&&t.touchType==='stylus'&&!S.penOff))e.preventDefault()},{passive:false});
+touchLayer.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+touchLayer.addEventListener('contextmenu',e=>e.preventDefault());
+touchLayer.addEventListener('click',e=>{const a=book&&linkAt(e.clientX,e.clientY);if(a)followLink(a.getAttribute('href'))}); // 鼠标 / Pencil 点链接
 /* 手指模式：顶栏 / 底栏不在 stage 里，单独接手势（进度条除外） */
 for(const bar of document.querySelectorAll('.bar')){
   bar.addEventListener('pointerdown',e=>{
@@ -804,9 +851,7 @@ function attachDoc(v){
     if(!a)return;
     const href=a.getAttribute('href');if(href==null)return;
     e.preventDefault();
-    const r=book.resolveLink(cur.ci,href);
-    if(r&&r.ext)window.open(r.ext,'_blank','noopener');
-    else if(r){r.ci===cur.ci&&r.frag?setPage(pageOfFrag(r.frag)):goTo(r.ci,r.frag)}
+    followLink(href);
   });
   doc.addEventListener('keydown',onKey);
   doc.addEventListener('mousemove',pokeUI);
@@ -891,8 +936,11 @@ $('#tocBtn').onclick=()=>sideOpen()?closeSide():openSide();
 $('#aaBtn').onclick=()=>popOpen()?closePop():openPop();
 $('#scrim').onclick=()=>{closeSide();closePop()};
 $('#backBtn').onclick=closeBook;
-function isFull(){return document.fullscreenElement||document.webkitFullscreenElement}
+/* 从主屏幕打开时本来就没有浏览器界面：只收起工具栏即可，不用系统全屏（系统全屏里连续触摸会被 Safari 当成“正在键入”而弹窗） */
+let fakeFull=false;
+function isFull(){return fakeFull||document.fullscreenElement||document.webkitFullscreenElement}
 function toggleFull(){
+  if(navigator.standalone===true&&HAS_TOUCH){fakeFull=!fakeFull;onFullChange();return}
   const de=document.documentElement;
   if(isFull())(document.exitFullscreen||document.webkitExitFullscreen).call(document);
   else{const f=de.requestFullscreen||de.webkitRequestFullscreen;if(f)Promise.resolve(f.call(de)).catch(e=>toast('无法进入全屏：'+e.message));else toast('此浏览器不支持全屏')}
@@ -904,19 +952,20 @@ $('#penBtn').onclick=()=>{
   toast(S.penOff?'Pencil 已禁用：在书页上不会有任何响应':'Pencil 已启用：从右上角向左拉翻下一页，从左下角向右拉翻上一页',3800);
 };
 syncPen();
-function syncFinger(){$('#fingerBtn').classList.toggle('on',!!S.finger);document.body.classList.toggle('finger',!!S.finger)}
+function syncFinger(){$('#fingerBtn').classList.toggle('on',!!S.finger);document.body.classList.toggle('finger',!!S.finger);touchLayer.hidden=!(S.finger&&HAS_TOUCH)}
 $('#fingerBtn').onclick=()=>{
   S.finger=!S.finger;saveSettings();syncFinger();
   toast(S.finger?'手指模式已开启：屏幕任意位置左滑下一页，右滑上一页':'手指模式已关闭',3000);
 };
 syncFinger();
-['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{
+function onFullChange(){
   $('#fsBtn').classList.toggle('on',!!isFull());
   document.body.classList.toggle('fs',!!isFull());
   if(isFull()){closeSide();closePop();document.body.classList.remove('ui')}else pokeUI();
   $('#fsBtn').innerHTML=isFull()?'<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   setTimeout(relayout,150);
-}));
+}
+['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,onFullChange));
 
 function buildToc(){
   const box=$('#toc');box.innerHTML='';
