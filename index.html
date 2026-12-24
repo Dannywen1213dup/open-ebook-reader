@@ -47,6 +47,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 
 /* ---------- 阅读器 ---------- */
 #reader{position:absolute;inset:0;background:var(--bg)}
+/* 双击两侧空白时浏览器会把整个面板的文字全选，所以外层界面一律不可选。正文在 iframe 里，不受影响，照常能选字 */
+#reader{-webkit-user-select:none;user-select:none}
+#reader input{-webkit-user-select:text;user-select:text}
 #stage{position:absolute;inset:0;overflow:hidden}
 .pgw{position:absolute;inset:0;background:var(--bg);overflow:hidden}
 .pgw.main{z-index:2}.pgw.alt{z-index:1;visibility:hidden;pointer-events:none}.pgw.alt.show{visibility:visible}.pgw.alt.top{z-index:3}
